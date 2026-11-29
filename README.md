@@ -1,3 +1,5 @@
+<img src="assets/tech-ixora-mark.png" alt="Tech Ixora T logo" width="64" height="64">
+
 # GitOps Release Verification
 
 **Tech Ixora / Community Edition**
