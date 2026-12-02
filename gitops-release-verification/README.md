@@ -12,6 +12,16 @@ Check whether the release you approved is the one your staging application is ac
 2. [Download and verify the compiled Linux x86-64 image](releases/). Import it into a registry your staging cluster can pull from.
 3. Configure your application and render a Job from your own release evidence. In CI, run it after your existing Argo CD rollout; the verifier does not deploy or modify your application.
 
+## Verify each new release through CI
+
+Install the read-only permissions once. You do not need to reinstall the verifier when you release a new build of the same staging application.
+
+1. For each new release, prepare a fresh approval record with the approved image digests, Git revision, build ID, and a current verification window.
+2. After Argo CD syncs that release to staging, have your pipeline start a new verifier Job with a unique run ID.
+3. Collect that run's PDF report and separate JSON evidence. The Job exits when the check finishes; your pipeline can start another Job for the next release.
+
+Start with the [CI template](ci/ci.yaml) and [CI integration guide](ci/). The template runs on demand as shipped. To run it automatically, wire the verification step after the staging deployment and Argo CD sync in your own pipeline. For a manual rerun, follow [the quickstart](docs/quickstart.md#7-run-one-fresh-verification) with a fresh approval window and run ID.
+
 | Path | Contents |
 | --- | --- |
 | [k8s/](k8s/) | Verification Job manifest (no Kubernetes Service) |

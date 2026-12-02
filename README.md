@@ -5,3 +5,4 @@
 - [Kubernetes quickstart](gitops-release-verification/docs/quickstart.md)
 - [Deployment and access YAML](gitops-release-verification/k8s/)
 - [Compiled image and checksums](gitops-release-verification/releases/)
+- [Verify each new staging release through CI](gitops-release-verification/README.md#verify-each-new-release-through-ci)
