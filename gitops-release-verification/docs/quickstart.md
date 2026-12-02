@@ -2,6 +2,8 @@
 
 Verify that one release approved for one staging Argo CD application is the build actually serving. The on-demand Kubernetes Job checks registry content, the declared workload, the running Pods and fresh HTTPS responses. It does not deploy, remediate or continuously monitor.
 
+From the repository root, run `cd gitops-release-verification` first. The [config directory](../config/) contains the inputs and rendered examples; use your own values, not the example manifests.
+
 ## Prerequisites
 
 - A standard Kubernetes staging cluster with one or more Linux x86-64 nodes available for the Job, and Argo CD managing the selected app. The verifier does not require Kind, a node count, a specific node name, or a cloud provider.
@@ -12,10 +14,10 @@ Verify that one release approved for one staging Argo CD application is the buil
 
 ## Set up the scope once
 
-Copy the starter target JSON and replace the example names, registry, app URL and node list with your staging values. Use your cluster's verified Kubernetes HTTPS API name; standard in-cluster DNS is usually https://kubernetes.default.svc. List the exact nodes currently eligible to run the app's Pods. If workloads can move onto new nodes, review and refresh the allowlist before verification. Never replace this with a blanket node or Secret permission. Use distinct workload namespaces for distinct Community installations.
+Copy [the sample target](../config/samples/target.example.json) to target.json and replace the example names, registry, app URL and node list with your staging values. Use your cluster's verified Kubernetes HTTPS API name; standard in-cluster DNS is usually https://kubernetes.default.svc. List the exact nodes currently eligible to run the app's Pods. If workloads can move onto new nodes, review and refresh the allowlist before verification. Never replace this with a blanket node or Secret permission. Use distinct workload namespaces for distinct Community installations.
 
 ```sh
-python3 render-access.py --target target.json > access.json
+python3 scripts/render-access.py --target target.json > access.json
 kubectl --context "$STAGING_CONTEXT" apply -f access.json
 ```
 
@@ -27,14 +29,14 @@ kubectl --context "$STAGING_CONTEXT" -n "$APP_NAMESPACE" create configmap ixora-
 
 ## Run one fresh verification
 
-Fill an approval JSON from your release record. Use an active UTC verification window no longer than 120 seconds and ensure Argo CD has reconciled the selected release after the window starts. Pin the Job image to the published platform digest from the release notes. Give each Job a new short identifier.
+Copy [the approval example](../config/samples/approval.example.json) to approval.json and fill it from your release record. Use an active UTC verification window no longer than 120 seconds and ensure Argo CD has reconciled the selected release after the window starts. [Download and verify the OCI image](../releases/), then import it into your registry. Set PINNED_IMAGE to your registry image path followed by @ and the manifest digest from [IMAGE.txt](../releases/IMAGE.txt). Give each Job a new short identifier.
 
 ```sh
-python3 render-run.py --target target.json --approval approval.json --image "$PINNED_IMAGE" --run "$RUN" > run.json
+python3 scripts/render-run.py --target target.json --approval approval.json --image "$PINNED_IMAGE" --run "$RUN" > run.json
 kubectl --context "$STAGING_CONTEXT" create -f run.json
 # Once the Job is terminal (including a failed check):
 kubectl --context "$STAGING_CONTEXT" -n "$APP_NAMESPACE" logs "job/ixora-$RUN" > verification.log
-python3 extract-reports.py reports < verification.log
+python3 scripts/extract-reports.py reports < verification.log
 kubectl --context "$STAGING_CONTEXT" delete -f run.json --ignore-not-found
 ```
 

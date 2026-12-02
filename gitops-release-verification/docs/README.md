@@ -1,5 +1,6 @@
 # Documentation
 
 - [Kubernetes quickstart](quickstart.md)
+- [Installation reference](installation-reference.md)
 - [Validated environments and behavior](validation.md)
-- [Image downloads and distribution](../releases/)
+- [Integrate with CI](../ci/)

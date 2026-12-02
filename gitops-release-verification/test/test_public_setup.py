@@ -5,6 +5,8 @@ import subprocess
 import sys
 import unittest
 
+import yaml
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TARGET = ROOT / "config/samples/target.example.json"
 APPROVAL = ROOT / "config/samples/approval.example.json"
@@ -16,7 +18,7 @@ def render(script, *args):
 class PublicSetup(unittest.TestCase):
     def test_read_only_rbac(self):
         result = render("render-access.py", "--target", TARGET)
-        expected = json.loads((ROOT / "config/rbac/access.example.json").read_text())
+        expected = yaml.safe_load((ROOT / "config/rbac/access.example.yaml").read_text())
         self.assertEqual(result, expected)
         for item in result["items"]:
             for rule in item.get("rules", []):
@@ -26,7 +28,7 @@ class PublicSetup(unittest.TestCase):
 
     def test_verifier_job(self):
         result = render("render-run.py", "--target", TARGET, "--approval", APPROVAL, "--image", IMAGE, "--run", "example")
-        expected = json.loads((ROOT / "config/samples/verification-job.example.json").read_text())
+        expected = yaml.safe_load((ROOT / "config/jobs/verification-job.example.yaml").read_text())
         self.assertEqual(result, expected)
         self.assertEqual([r["kind"] for r in result["items"]], ["ConfigMap", "ConfigMap", "Job"])
         pod = result["items"][-1]["spec"]["template"]["spec"]

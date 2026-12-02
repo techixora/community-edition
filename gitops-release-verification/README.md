@@ -1,0 +1,28 @@
+<img src="assets/tech-ixora-mark.png" alt="Tech Ixora" width="64" height="64">
+
+# GitOps Release Verification
+
+**Community Edition · Free and self-managed**
+
+Check whether the release you approved is the one your staging application is actually serving. Community Edition runs as an on-demand, read-only Kubernetes Job for one non-production Argo CD application. It compares the registry, declared deployment, running Pods, and a fresh HTTPS response, then produces a PDF report and separate JSON evidence.
+
+## Getting started
+
+1. [Read the Kubernetes quickstart](docs/quickstart.md).
+2. [Download and verify the compiled Linux x86-64 image](releases/). Import it into a registry your staging cluster can pull from.
+3. Configure your application and render a Job from your own release evidence. In CI, run it after your existing Argo CD rollout; the verifier does not deploy or modify your application.
+
+| Path | Contents |
+| --- | --- |
+| [config/](config/) | Kubernetes YAML for scoped access and an on-demand Job, plus example input files |
+| [docs/](docs/) | Quickstart, installation reference, and validation |
+| [scripts/](scripts/) | Render access and Job manifests and extract reports |
+| [Dockerfile](Dockerfile) | Optional wrapper for the published compiled image; no verifier source |
+| [ci/](ci/) | Opt-in CI example for a customer-controlled staging runner |
+| [test/](test/) | Offline checks for the public manifests |
+| [releases/](releases/) | Versioned download and image digest |
+| [licenses/](licenses/) | Distribution notices and third-party inventory |
+
+The verifier's implementation remains private. This edition has no standalone web UI.
+
+[Product overview](https://techixora.com/products/gitops-release-verification)
