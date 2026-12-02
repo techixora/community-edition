@@ -28,7 +28,7 @@ class PublicSetup(unittest.TestCase):
 
     def test_verifier_job(self):
         result = render("render-run.py", "--target", TARGET, "--approval", APPROVAL, "--image", IMAGE, "--run", "example")
-        job = yaml.safe_load((ROOT / "k8s/deploy.yaml").read_text())
+        job = yaml.safe_load((ROOT / "k8s/job.yaml").read_text())
         expected = yaml.safe_load((ROOT / "config/configmaps/verification-inputs.example.yaml").read_text())
         expected["items"].append(job)
         self.assertEqual(result, expected)
