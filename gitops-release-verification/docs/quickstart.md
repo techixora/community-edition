@@ -70,10 +70,10 @@ If the digest does not match, stop before deploying. This is the verifier image.
 
 ## 4. Set the target
 
-Copy the [target example](../k8s/samples/target.example.json):
+Copy the [target example](../config/samples/target.example.json):
 
 ```sh
-cp k8s/samples/target.example.json target.json
+cp config/samples/target.example.json target.json
 ```
 
 Edit `target.json`. A filled example looks like this (all hostnames here are illustrative):
@@ -117,7 +117,7 @@ Add `"app_ca_file": "/trust/ca.crt"` to `target.json`. If the app image registry
 
 ## 6. Have your administrator install the read-only permissions
 
-Render the manifest for your inputs. Review the rendered namespaces, Argo CD Application, Deployment, service account and node allowlist before applying it. See [the sample YAML](../k8s/rbac/access.example.yaml) for its shape.
+Render the manifest for your inputs. Review the rendered namespaces, Argo CD Application, Deployment, service account and node allowlist before applying it. See [the sample YAML](../config/rbac/access.example.yaml) for its shape.
 
 ```sh
 python3 scripts/render-access.py --target target.json > access.json
@@ -134,12 +134,12 @@ Expected answers: **yes**, **no**, **no**. Run these impersonation checks as an 
 
 ## 7. Run one fresh verification
 
-Copy the [approval example](../k8s/samples/approval.example.json) to `approval.json`. Fill it from the **approved release record**, not from the possibly stale running Pod. Use the real app Git commit, approved registry index and platform manifest digest, image config digest for each supported app platform, expected deployment image digest, expected replicas, applicable annotations, and expected build marker. The sample digest values are placeholders.
+Copy the [approval example](../config/samples/approval.example.json) to `approval.json`. Fill it from the **approved release record**, not from the possibly stale running Pod. Use the real app Git commit, approved registry index and platform manifest digest, image config digest for each supported app platform, expected deployment image digest, expected replicas, applicable annotations, and expected build marker. The sample digest values are placeholders.
 
 Set `after` and `deadline` in UTC. Use a fresh window no longer than 120 seconds, coordinate it with the staged release, and ensure Argo CD records reconciliation for the selected release after `after`. A valid example window is `2026-12-02T15:40:00Z` through `2026-12-02T15:41:30Z`; use current timestamps for your run. Prepare the rest of the record and image import before that window starts.
 
 ```sh
-cp k8s/samples/approval.example.json approval.json
+cp config/samples/approval.example.json approval.json
 # Edit approval.json as described above before running the next commands.
 export RUN="verify-$(date -u +%H%M%S)"
 python3 scripts/render-run.py --target target.json --approval approval.json \
@@ -148,7 +148,7 @@ kubectl --context "$STAGING_CONTEXT" create -f run.json
 kubectl --context "$STAGING_CONTEXT" -n "$APP_NAMESPACE" get "job/ixora-$RUN" --watch
 ```
 
-If you created the custom trust ConfigMap, add `--trust-configmap ixora-trust` to the renderer command before redirecting to `run.json`. The [sample Job YAML](../k8s/jobs/verification-job.example.yaml) shows the two immutable inputs and the Job. The renderer uses your real values rather than that sample.
+If you created the custom trust ConfigMap, add `--trust-configmap ixora-trust` to the renderer command before redirecting to `run.json`. The [Job YAML](../k8s/deploy.yaml) and [input ConfigMaps](../config/configmaps/verification-inputs.example.yaml) show the resources separately. The renderer uses your real values rather than that sample.
 
 ## 8. Retrieve both reports and clean up
 

@@ -1,8 +1,7 @@
-# Kubernetes deployment manifests
+# Kubernetes deployment
 
-- [Scoped read-only RBAC](rbac/access.example.yaml)
-- [Verification Job and immutable input ConfigMaps](jobs/verification-job.example.yaml)
-- [Target settings](samples/target.example.json)
-- [Release approval](samples/approval.example.json)
+[deploy.yaml](deploy.yaml) shows the one-time verification Job. It references input ConfigMaps and uses the ServiceAccount defined under [config/](../config/).
 
-Apply the [access YAML pattern](rbac/access.example.yaml) once after rendering it for your staging application. Then run the [verification Job pattern](jobs/verification-job.example.yaml) on demand. The YAML files checked into Git use example hosts, names, and timestamps. Do not apply them as-is. Follow the [quickstart](../docs/quickstart.md) to render manifests using your own staging values and a fresh release approval. The verifier uses a Job, not a persistent Kubernetes Deployment. Its service account cannot modify your app or read Secrets.
+- The verifier has no Kubernetes Service or Ingress. It opens no listening port, runs once, and exits.
+- [NGINX](../nginx/) is an optional, separate documentation container. It is not part of the verifier manifest.
+- The checked-in manifest contains placeholders. Follow the [quickstart](../docs/quickstart.md) to generate and run it for your staging application.

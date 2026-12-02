@@ -14,7 +14,8 @@ Check whether the release you approved is the one your staging application is ac
 
 | Path | Contents |
 | --- | --- |
-| [k8s/](k8s/) | Kubernetes YAML for scoped access and an on-demand Job, plus example input files |
+| [k8s/](k8s/) | Verification Job manifest (no Kubernetes Service) |
+| [config/](config/) | Input ConfigMaps, scoped RBAC, and sample inputs |
 | [docs/](docs/) | Quickstart, installation reference, and validation |
 | [scripts/](scripts/) | Render access and Job manifests and extract reports |
 | [Dockerfile](Dockerfile) | Separate verifier and NGINX documentation targets |
