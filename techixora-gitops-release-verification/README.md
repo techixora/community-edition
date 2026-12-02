@@ -6,18 +6,14 @@
 
 Check whether the container image you approved is the one your application is actually serving.
 
-## What Community Edition will include
+## Get started
 
-Community Edition is the free, self-managed edition for one Argo CD application in one non-production Kubernetes environment. An engineer will be able to install it, run an on-demand check, and download the results without help from Tech Ixora.
+1. [Browse the Kubernetes setup guide, scripts, and examples](setup/).
+2. [Download the Linux x86-64 verifier image and checksums](https://github.com/techixora/community-edition/releases/tag/v0.1.0).
+3. Import the image into a registry your staging cluster can pull from. Follow the setup guide to verify one non-production Argo CD app and collect the PDF report and JSON evidence.
 
-The verifier will compare the expected release image with the registry, the image declared for deployment, the image running in the pod, and a fresh response from the application. The run will produce a readable PDF report and a separate JSON evidence file.
+Community Edition is free and self-managed. The verifier compares the expected release image with the registry, the declared deployment, the running pod, and a fresh application response. The job is read-only. It does not modify workloads, reconcile the cluster, or provide continuous monitoring or automated remediation.
 
-Verification is read-only. Community Edition will not modify your application, reconcile your cluster, or provide continuous monitoring or automated remediation.
-
-## Availability
-
-**Installable package: coming soon.** The [Community Edition guide](https://techixora.com/products/self-managed/community-edition/gitops-release-verification/documentation) is available for review. There is no package to download or install yet.
-
-This public repository is for documentation, examples, and release notes. The verifier source code remains private.
+The verifier is distributed in compiled form; its source stays private. [Distribution and third-party notices](setup/RELEASE-NOTICE.md) are available alongside the setup files.
 
 [GitOps Release Verification | Tech Ixora](https://techixora.com/products/gitops-release-verification)
