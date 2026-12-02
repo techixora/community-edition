@@ -44,10 +44,10 @@ jobs:
           K=(kubectl --context "$STAGING_CONTEXT" -n "$NS")
           for i in {1..60}; do
             terminal=$("${K[@]}" get "job/ixora-$RUN" -o 'jsonpath={.status.conditions[?(@.status=="True")].type}')
-            case "$terminal" in Complete|Failed) break;; esac
+            case " $terminal " in *" Complete "*|*" Failed "*) break;; esac
             sleep 3
           done
-          case "$terminal" in Complete|Failed) ;; *) echo "Verifier Job did not reach a terminal state"; exit 1;; esac
+          case " $terminal " in *" Complete "*|*" Failed "*) ;; *) echo "Verifier Job did not reach a terminal state"; exit 1;; esac
           "${K[@]}" logs "job/ixora-$RUN" >"$WORK/verification.log"
           python3 "$TOOL/extract-reports.py" "$WORK/reports" <"$WORK/verification.log"
           python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["decision"]=="pass" else 1)' "$WORK/reports/report.json"
