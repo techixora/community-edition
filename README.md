@@ -7,3 +7,4 @@
 - [Compiled image and checksums](gitops-release-verification/releases/)
 - [Verify each new staging release through CI](gitops-release-verification/README.md#verify-each-new-release-through-ci)
 - [Install with Helm](gitops-release-verification/helm-charts/)
+- [GitOps Release Verification license](gitops-release-verification/LICENSE)
