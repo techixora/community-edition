@@ -2,7 +2,7 @@
 
 Verify that one release approved for one staging Argo CD application is the build actually serving. The on-demand Kubernetes Job checks registry content, the declared workload, the running Pods and fresh HTTPS responses. It does not deploy, remediate or continuously monitor.
 
-Run these commands from the `gitops-release-verification/` directory. Sample input files are under [config/samples](../config/samples/).
+Run these commands from the `gitops-release-verification/` directory. Sample input files are under [k8s/samples](../k8s/samples/).
 
 ## Prerequisites
 

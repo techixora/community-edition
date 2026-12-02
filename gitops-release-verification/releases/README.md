@@ -8,4 +8,4 @@ The current release is [v0.1.0](https://github.com/techixora/community-edition/r
 - [Image manifest digest and registry import guidance](IMAGE.txt)
 - [Distribution notices](../licenses/RELEASE-NOTICE.md)
 
-You can browse the [Kubernetes configuration](../config/) and follow the [quickstart](../docs/quickstart.md) without extracting a setup archive. The verifier image itself is an OCI archive for import into a registry.
+You can browse the [Kubernetes configuration](../k8s/) and follow the [quickstart](../docs/quickstart.md) without extracting a setup archive. The verifier image itself is an OCI archive for import into a registry.
