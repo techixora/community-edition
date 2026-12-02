@@ -6,3 +6,4 @@
 - [Deployment and access YAML](gitops-release-verification/k8s/)
 - [Compiled image and checksums](gitops-release-verification/releases/)
 - [Verify each new staging release through CI](gitops-release-verification/README.md#verify-each-new-release-through-ci)
+- [Install with Helm](gitops-release-verification/helm-charts/gitops-release-verification/)
