@@ -17,7 +17,8 @@ Check whether the release you approved is the one your staging application is ac
 | [config/](config/) | Kubernetes YAML for scoped access and an on-demand Job, plus example input files |
 | [docs/](docs/) | Quickstart, installation reference, and validation |
 | [scripts/](scripts/) | Render access and Job manifests and extract reports |
-| [Dockerfile](Dockerfile) | Optional wrapper for the published compiled image; no verifier source |
+| [Dockerfile](Dockerfile) | Separate verifier and NGINX documentation targets |
+| [nginx/](nginx/) | Optional non-root web server for public documentation |
 | [ci/](ci/) | Opt-in CI example for a customer-controlled staging runner |
 | [test/](test/) | Offline checks for the public manifests |
 | [releases/](releases/) | Versioned download and image digest |

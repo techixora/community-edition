@@ -1,49 +1,175 @@
-# Tech Ixora GitOps Release Verification Community Edition
+# Run your first Community Edition verification
 
-Verify that one release approved for one staging Argo CD application is the build actually serving. The on-demand Kubernetes Job checks registry content, the declared workload, the running Pods and fresh HTTPS responses. It does not deploy, remediate or continuously monitor.
+This guide checks one release for one staging application already managed by Argo CD. It does not roll out the application for you. The verifier runs once as a Kubernetes Job and writes a PDF report and a JSON evidence file. The examples use a staging app called `catalog-staging`; replace the example values with yours.
 
-From the repository root, run `cd gitops-release-verification` first. The [config directory](../config/) contains the inputs and rendered examples; use your own values, not the example manifests.
+## 1. Before you start
 
-## Prerequisites
+| You need | How to check |
+| --- | --- |
+| A staging Kubernetes cluster and an existing Argo CD Application | Run `kubectl config get-contexts`, then select your staging context below. You do not need Kind specifically. |
+| A Linux x86-64 (AMD64) Kubernetes node for the verifier Job | List matching nodes in step 2. This release has only been built for Linux AMD64. |
+| A workstation with Git, kubectl, Python 3, curl, and SHA-256 tooling | Use `git --version`, `kubectl version --client`, `python3 --version`, `curl --version`, and `command -v sha256sum`. On macOS, `shasum -a 256` is an alternative to `sha256sum`. The walkthrough uses a Bash-compatible shell. |
+| Skopeo or a registry import tool that preserves OCI digests | Use `skopeo --version` for the commands below. You need permission to push into your registry and your cluster must already be able to pull from it. |
+| Your staging app's registry and HTTPS version endpoint | The verifier must read the app's image manifests by digest over HTTPS without supplying registry credentials. The app endpoint must return a build ID embedded in the application, not a value supplied by the verifier. |
+| A cluster administrator and a staging operator | The administrator installs the scoped access once. The operator must be able to create and read verifier Jobs and ConfigMaps, read Job logs, and clean up its own resources. The verifier account itself has read-only access. |
+| Optional tools | OpenSSL for checking a private CA file; Docker for the optional wrapper or NGINX target; Python 3 with PyYAML if you run the repository's offline tests. None are required for a normal Job using public certificates. |
 
-- A standard Kubernetes staging cluster with one or more Linux x86-64 nodes available for the Job, and Argo CD managing the selected app. The verifier does not require Kind, a node count, a specific node name, or a cloud provider.
-- One dedicated workload namespace, a named Deployment and a named container. The workload's ReplicaSets and Pods must be listable in that namespace; Kubernetes does not restrict those list operations by workload.
-- A release record identifying the Git revision and immutable OCI index/platform/config digests, along with the expected build marker. The application must expose an HTTPS endpoint that returns a build-bound release ID. Do not use an environment variable set to the expected value as evidence of what was built.
-- The registry must serve manifests by digest over HTTPS without a registry credential from the verifier. Image pull authentication and verifier-side manifest access are different; registry authentication is not supported by this candidate.
-- Python 3 and kubectl for the setup helpers. Choose a staging kube context explicitly. A cluster administrator installs scoped read access. An operator with permissions to create Jobs and ConfigMaps and retrieve their logs runs the check. Do not give those write permissions to the verifier ServiceAccount.
+The image was tested on Kubernetes 1.36.1 with Argo CD 3.3.19. Other setups must meet the above requirements. See [validation](validation.md).
 
-## Set up the scope once
+## 2. Identify your staging app and its eligible nodes
 
-Copy [the sample target](../config/samples/target.example.json) to target.json and replace the example names, registry, app URL and node list with your staging values. Use your cluster's verified Kubernetes HTTPS API name; standard in-cluster DNS is usually https://kubernetes.default.svc. List the exact nodes currently eligible to run the app's Pods. If workloads can move onto new nodes, review and refresh the allowlist before verification. Never replace this with a blanket node or Secret permission. Use distinct workload namespaces for distinct Community installations.
+```sh
+git clone https://github.com/techixora/community-edition.git
+cd community-edition/gitops-release-verification
+
+export STAGING_CONTEXT=team-staging
+export ARGO_NAMESPACE=argocd
+export ARGO_APP=catalog-staging
+export APP_NAMESPACE=catalog-staging
+export DEPLOYMENT=catalog-api
+
+kubectl config get-contexts "$STAGING_CONTEXT"
+kubectl --context "$STAGING_CONTEXT" -n "$ARGO_NAMESPACE" get application "$ARGO_APP"
+kubectl --context "$STAGING_CONTEXT" -n "$APP_NAMESPACE" get deployment "$DEPLOYMENT"
+kubectl --context "$STAGING_CONTEXT" -n "$APP_NAMESPACE" get pods -o wide
+kubectl --context "$STAGING_CONTEXT" get nodes -L kubernetes.io/os,kubernetes.io/arch
+kubectl --context "$STAGING_CONTEXT" get nodes -l kubernetes.io/os=linux,kubernetes.io/arch=amd64
+kubectl --context "$STAGING_CONTEXT" -n default get service kubernetes
+```
+
+Use a dedicated workload namespace, separate from the Argo CD namespace. Use the node names shown in the Pods' NODE column and confirm with your cluster administrator which other nodes the app can move to. For example, your app might be allowed on `staging-worker-01` and `staging-worker-02`. Put both exact names in the target's `nodes` list. This lets the verifier read only those named nodes. Do not grant blanket node access to work around a missing name. The verifier Job itself also needs at least one ready Linux AMD64 node.
+
+For the Kubernetes API URL inside the Job, start with `https://kubernetes.default.svc`. That is the usual in-cluster DNS name for the Kubernetes API Service. Use your cluster administrator's verified API hostname if your cluster uses a different name. Keep HTTPS and certificate validation enabled.
+
+List the deployed containers and current images:
+
+```sh
+kubectl --context "$STAGING_CONTEXT" -n "$APP_NAMESPACE" get deployment "$DEPLOYMENT" \
+  -o 'jsonpath={range .spec.template.spec.containers[*]}{.name}{" "}{.image}{"\n"}{end}'
+```
+
+## 3. Pull in the verifier image
+
+Download the image and checksum file, then verify the specific image archive. Replace the destination registry below. Follow your registry's normal login process for the import; do not put credentials in the examples or source control.
+
+```sh
+RELEASE=https://github.com/techixora/community-edition/releases/download/v0.1.0
+OCI=techixora-gitops-release-verifier-ce-linux-amd64.oci.tar
+curl -fLO "$RELEASE/$OCI"
+curl -fLO "$RELEASE/SHA256SUMS"
+awk -v asset="$OCI" '$2 == asset' SHA256SUMS | sha256sum -c -
+
+REGISTRY_IMAGE=registry.team.example/infra/ixora-release-verifier
+DIGEST=sha256:b041bb17560b1029a8f635bb96d499d450cc283a4b7a545f35a7fadfa8525eca
+skopeo copy --preserve-digests "oci-archive:$OCI" "docker://$REGISTRY_IMAGE:v0.1.0"
+export PINNED_IMAGE="$REGISTRY_IMAGE@$DIGEST"
+test "$(skopeo inspect --format '{{.Digest}}' "docker://$PINNED_IMAGE")" = "$DIGEST"
+```
+
+If the digest does not match, stop before deploying. This is the verifier image. It is separate from the application image being verified. See [the release artifacts](../releases/).
+
+## 4. Set the target
+
+Copy the [target example](../config/samples/target.example.json):
+
+```sh
+cp config/samples/target.example.json target.json
+```
+
+Edit `target.json`. A filled example looks like this (all hostnames here are illustrative):
+
+```json
+{
+  "server": "https://kubernetes.default.svc",
+  "app_namespace": "argocd",
+  "app": "catalog-staging",
+  "namespace": "catalog-staging",
+  "deployment": "catalog-api",
+  "container": "api",
+  "repository": "registry.team.example/apps/catalog-api",
+  "nodes": ["staging-worker-01", "staging-worker-02"],
+  "release_marker_url": "https://catalog.staging.team.example/version"
+}
+```
+
+`repository` is the app image path, with no tag or digest at the end. The version endpoint must be reachable from the Job and return the build's own marker. For example, a service behind an internal ingress could return plain text `catalog-2026-12-02.3` at `https://catalog.staging.team.example/version`. Compare it to your approved artifact; never configure the app to echo a value from the verifier. A workstation check is useful, but verify separately that staging Pods can reach the same endpoint and registry.
+
+```sh
+curl --fail --show-error --silent https://catalog.staging.team.example/version
+```
+
+## 5. Decide whether to add a certificate authority (CA)
+
+A CA is the signer your verifier trusts when it opens an HTTPS connection. For endpoints signed by a public CA, the verifier image already has a system trust store. Leave the custom settings out.
+
+If your internal app or registry uses a company CA, obtain the **public CA certificate** from your platform or security team. Never mount a private key. This example trusts a company CA for the app:
+
+```sh
+openssl x509 -in ./team-staging-root-ca.pem -noout -subject -issuer -dates
+curl --cacert ./team-staging-root-ca.pem --fail --show-error --silent \
+  https://catalog.staging.team.example/version
+
+kubectl --context "$STAGING_CONTEXT" -n "$APP_NAMESPACE" create configmap ixora-trust \
+  --from-file=ca.crt=./team-staging-root-ca.pem
+```
+
+Add `"app_ca_file": "/trust/ca.crt"` to `target.json`. If the app image registry also uses that CA, add `"registry_ca_file": "/trust/ca.crt"` as well. The file name in the ConfigMap and these paths must match. Use the `--trust-configmap ixora-trust` option when rendering the Job in step 7. If the two endpoints use different approved CAs, ask your platform team for a PEM bundle containing the appropriate public CA certificates. Do not use `curl -k` or disable TLS verification. This setting is for the registry and application HTTPS connections, not the Kubernetes API trust settings.
+
+## 6. Have your administrator install the read-only permissions
+
+Render the manifest for your inputs. Review the rendered namespaces, Argo CD Application, Deployment, service account and node allowlist before applying it. See [the sample YAML](../config/rbac/access.example.yaml) for its shape.
 
 ```sh
 python3 scripts/render-access.py --target target.json > access.json
 kubectl --context "$STAGING_CONTEXT" apply -f access.json
+
+SA="system:serviceaccount:$APP_NAMESPACE:release-verifier"
+kubectl --context "$STAGING_CONTEXT" auth can-i get "deployment/$DEPLOYMENT" \
+  -n "$APP_NAMESPACE" --as="$SA"
+kubectl --context "$STAGING_CONTEXT" auth can-i get secrets -n "$APP_NAMESPACE" --as="$SA"
+kubectl --context "$STAGING_CONTEXT" auth can-i patch deployments -n "$APP_NAMESPACE" --as="$SA"
 ```
 
-By default the registry and app use the image's system CA store. For a private CA, create a ConfigMap in the workload namespace from a PEM file containing only trusted CA certificates, never a private key. Set registry_ca_file and/or app_ca_file to /trust/ca.crt in the target JSON and supply --trust-configmap to the run renderer.
+Expected answers: **yes**, **no**, **no**. Run these impersonation checks as an administrator who can use `--as`. If the service account can read Secrets or patch Deployments, stop and review other role bindings before using it. The access manifest also permits a named Argo CD Application read, Pod and ReplicaSet lists in the target namespace, and reads of only the listed nodes. Do not use the sample YAML without editing it.
+
+## 7. Run one fresh verification
+
+Copy the [approval example](../config/samples/approval.example.json) to `approval.json`. Fill it from the **approved release record**, not from the possibly stale running Pod. Use the real app Git commit, approved registry index and platform manifest digest, image config digest for each supported app platform, expected deployment image digest, expected replicas, applicable annotations, and expected build marker. The sample digest values are placeholders.
+
+Set `after` and `deadline` in UTC. Use a fresh window no longer than 120 seconds, coordinate it with the staged release, and ensure Argo CD records reconciliation for the selected release after `after`. A valid example window is `2026-12-02T15:40:00Z` through `2026-12-02T15:41:30Z`; use current timestamps for your run. Prepare the rest of the record and image import before that window starts.
 
 ```sh
-kubectl --context "$STAGING_CONTEXT" -n "$APP_NAMESPACE" create configmap ixora-trust --from-file=ca.crt=your-trusted-ca.pem
-```
-
-## Run one fresh verification
-
-Copy [the approval example](../config/samples/approval.example.json) to approval.json and fill it from your release record. Use an active UTC verification window no longer than 120 seconds and ensure Argo CD has reconciled the selected release after the window starts. [Download and verify the OCI image](../releases/), then import it into your registry. Set PINNED_IMAGE to your registry image path followed by @ and the manifest digest from [IMAGE.txt](../releases/IMAGE.txt). Give each Job a new short identifier.
-
-```sh
-python3 scripts/render-run.py --target target.json --approval approval.json --image "$PINNED_IMAGE" --run "$RUN" > run.json
+cp config/samples/approval.example.json approval.json
+# Edit approval.json as described above before running the next commands.
+export RUN="verify-$(date -u +%H%M%S)"
+python3 scripts/render-run.py --target target.json --approval approval.json \
+  --image "$PINNED_IMAGE" --run "$RUN" > run.json
 kubectl --context "$STAGING_CONTEXT" create -f run.json
-# Once the Job is terminal (including a failed check):
+kubectl --context "$STAGING_CONTEXT" -n "$APP_NAMESPACE" get "job/ixora-$RUN" --watch
+```
+
+If you created the custom trust ConfigMap, add `--trust-configmap ixora-trust` to the renderer command before redirecting to `run.json`. The [sample Job YAML](../config/jobs/verification-job.example.yaml) shows the two immutable inputs and the Job. The renderer uses your real values rather than that sample.
+
+## 8. Retrieve both reports and clean up
+
+Once the Job is terminal (Complete or Failed), stop the watch with Ctrl+C. Retrieve the reports for **both** outcomes; a failed check may correctly identify a stale release.
+
+```sh
 kubectl --context "$STAGING_CONTEXT" -n "$APP_NAMESPACE" logs "job/ixora-$RUN" > verification.log
 python3 scripts/extract-reports.py reports < verification.log
+ls -l reports/report.pdf reports/report.json
+python3 -m json.tool reports/report.json
 kubectl --context "$STAGING_CONTEXT" delete -f run.json --ignore-not-found
 ```
 
-Add --trust-configmap ixora-trust to the first line only when you configured custom trust. A pass confirms agreement across all evidence. A failure reports mismatched evidence. Missing or insufficient evidence is inconclusive, never a pass. Keep logs and reports private to authorized readers; if a Job is killed before it produces both outputs, the verification is incomplete.
+Open `reports/report.pdf` for a readable result. Keep the PDF, JSON and Job logs private to authorized readers. A pass means the evidence agrees. A failure means the evidence shows a mismatch. An inconclusive result means there was not enough evidence to decide. If the Pod never starts or the Job emits no reports, the check is incomplete.
 
-Uninstall by deleting the rendered access.json and any trust ConfigMap you created for this verifier after all Jobs finish. This does not remove your application or Argo CD.
+| If you see | Check first |
+| --- | --- |
+| `ImagePullBackOff` | Check the verifier registry path and exact digest and whether the selected staging nodes can pull it. |
+| `Pending` | Inspect Job Pod events and confirm a ready Linux AMD64 node is available and eligible. |
+| `Forbidden` | Confirm the Job uses `release-verifier` and its access was rendered for the right namespaces and names. |
+| HTTPS certificate or DNS error | Confirm the staging Pod can resolve the host, the certificate covers that hostname, and the relevant CA was mounted. |
+| Inconclusive because the time window expired | Prepare the image and access before starting; retry with a new approved window and a new run ID. |
 
-## Compatibility
-
-Designed for standard Kubernetes with the prerequisites above. The portable setup has no fixed topology. See the release notes for the exact environments and image platform verified. Other Kubernetes distributions and architectures have not been independently qualified for this release.
+To remove the verifier installation after all Jobs finish, have the administrator delete the same rendered `access.json` and delete `ixora-trust` only if you created it for this verifier. This leaves the app and Argo CD untouched. For pipeline integration, see [CI](../ci/). The [optional NGINX container](../nginx/) serves public documentation only; it is not required to verify a release.
